@@ -1,0 +1,1482 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local LLM Story Engine</title>
+  <style>
+    :root {
+      --bg: #eeeaf4;
+      --panel: #dad5e4;
+      --panel-2: #f8f6fc;
+      --ink: #2d2540;
+      --muted: #746f83;
+      --line: #c9c2d4;
+      --accent: #8b5cf6;
+      --accent-2: #7c4d00;
+      --good: #206a48;
+      --bad: #9b1c31;
+      --ai: rgba(139, 92, 246, 0.18);
+      --user: rgba(196, 138, 36, 0.15);
+      --edit: rgba(33, 150, 136, 0.16);
+      --shadow: 0 14px 30px rgba(45, 37, 64, 0.13);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: radial-gradient(circle at top right, #faf7ff 0, var(--bg) 45%, #e5dfed 100%);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: #fffaf3;
+      color: var(--accent-2);
+      border-radius: 10px;
+      padding: 0.62rem 0.8rem;
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.08s ease;
+    }
+
+    button:hover { box-shadow: 0 5px 14px rgba(45, 37, 64, 0.12); }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+
+    button.primary {
+      background: #fff8eb;
+      border-color: #b87910;
+      color: #7c4d00;
+    }
+
+    button.ghost {
+      background: #f6f2fc;
+      color: var(--ink);
+    }
+
+    button.danger {
+      color: var(--bad);
+      background: #fff5f7;
+      border-color: #e5a7b2;
+    }
+
+    input, select, textarea {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.82);
+      color: var(--ink);
+      padding: 0.58rem 0.65rem;
+      outline: none;
+      min-width: 0;
+    }
+
+    input:focus, select:focus, textarea:focus, #editor:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.17);
+    }
+
+    textarea { resize: vertical; line-height: 1.45; }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 800;
+      margin-bottom: 0.32rem;
+      letter-spacing: 0.015em;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 280px minmax(360px, 1fr) 380px;
+      grid-template-rows: 100vh;
+      height: 100vh;
+      transition: grid-template-columns 0.18s ease;
+    }
+
+    .app.panel-left-collapsed {
+      grid-template-columns: 0 minmax(360px, 1fr) 380px;
+    }
+
+    .app.panel-right-collapsed {
+      grid-template-columns: 280px minmax(360px, 1fr) 0;
+    }
+
+    .app.panel-left-collapsed.panel-right-collapsed {
+      grid-template-columns: 0 minmax(360px, 1fr) 0;
+    }
+
+    .left, .right {
+      background: rgba(218, 213, 228, 0.72);
+      border-right: 1px solid var(--line);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 1rem;
+      min-width: 0;
+      transition: opacity 0.14s ease, padding 0.18s ease, border-color 0.18s ease;
+    }
+
+    .app.panel-left-collapsed .left,
+    .app.panel-right-collapsed .right {
+      opacity: 0;
+      padding: 0;
+      border-color: transparent;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .right {
+      border-right: 0;
+      border-left: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-family: Georgia, serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      margin: 0.2rem 0 1rem;
+    }
+
+    .brand .drop {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: #f2edf7;
+      color: #6d4bd2;
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+
+    .card {
+      background: rgba(248, 246, 252, 0.72);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.9rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .card h3 {
+      margin: 0 0 0.55rem;
+      font-family: Georgia, serif;
+      font-size: 1.02rem;
+    }
+
+    .mini {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      align-items: end;
+    }
+
+    .stack { display: grid; gap: 0.55rem; }
+    .row { display: flex; gap: 0.5rem; align-items: center; }
+    .row.wrap { flex-wrap: wrap; }
+    .grow { flex: 1; }
+    .full { width: 100%; }
+
+    .main {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-width: 0;
+      height: 100vh;
+    }
+
+    .topbar {
+      display: flex;
+      gap: 0.7rem;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 1.2rem 0.5rem;
+    }
+
+    .topbar-main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .topbar-actions {
+      justify-content: flex-end;
+    }
+
+    .panel-toggle {
+      padding: 0.48rem 0.68rem;
+      white-space: nowrap;
+    }
+
+    #focusModeBtn[aria-pressed="true"] {
+      background: #fffaf3;
+      border-color: #b87910;
+      color: #7c4d00;
+    }
+
+    .story-title {
+      font-family: Georgia, serif;
+      font-weight: 800;
+      font-size: 1.45rem;
+      border: 0;
+      background: transparent;
+      box-shadow: none !important;
+      padding-left: 0;
+      width: min(100%, 520px);
+    }
+
+    .editor-shell {
+      min-height: 0;
+      padding: 0.55rem 1.2rem;
+      display: grid;
+      grid-template-rows: 1fr;
+    }
+
+    #editor {
+      background: rgba(248, 246, 252, 0.54);
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      padding: 1.4rem;
+      line-height: 1.7;
+      font-size: 1.04rem;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      box-shadow: inset 0 0 0 1px rgba(201, 194, 212, 0.3);
+      outline: none;
+      min-height: 100%;
+    }
+
+    #editor:empty::before {
+      content: attr(data-placeholder);
+      color: #aaa3b8;
+    }
+
+    .seg-ai, .seg-user, .seg-edit {
+      border-radius: 4px;
+      padding: 0.04rem 0.02rem;
+    }
+    .seg-ai { background: var(--ai); }
+    .seg-user { background: var(--user); }
+    .seg-edit { background: var(--edit); }
+    .highlight-off .seg-ai, .highlight-off .seg-user, .highlight-off .seg-edit { background: transparent; }
+
+    .bottombar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.7rem;
+      padding: 0.65rem 1.2rem 1rem;
+      align-items: center;
+    }
+
+    .status {
+      min-height: 2.7rem;
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      background: rgba(248, 246, 252, 0.72);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 0.62rem 0.8rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .status .dot {
+      width: 0.7rem;
+      height: 0.7rem;
+      border-radius: 999px;
+      background: var(--good);
+      flex: 0 0 auto;
+    }
+
+    .send {
+      min-width: 128px;
+      font-size: 1rem;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .tabs button[aria-selected="true"] {
+      background: #fffaf3;
+      border-color: #b87910;
+      color: #7c4d00;
+    }
+
+    .section-title {
+      font-family: Georgia, serif;
+      font-weight: 800;
+      margin: 1rem 0 0.45rem;
+    }
+
+    .metric {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.32rem 0;
+      border-bottom: 1px dotted rgba(116, 111, 131, 0.28);
+      font-size: 0.84rem;
+    }
+
+    .metric b { color: var(--ink); }
+
+    .legend {
+      display: grid;
+      gap: 0.4rem;
+      margin-top: 0.35rem;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .swatch {
+      width: 1.1rem;
+      height: 1.1rem;
+      border-radius: 5px;
+      border: 1px solid rgba(45, 37, 64, 0.13);
+    }
+
+    .swatch.ai { background: var(--ai); }
+    .swatch.user { background: var(--user); }
+    .swatch.edit { background: var(--edit); }
+
+    .toggle-line {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+      margin-top: 0.5rem;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .toggle-line input[type="checkbox"] { width: auto; }
+
+    .raw-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: rgba(23, 18, 34, 0.58);
+      z-index: 10;
+      padding: 1.5rem;
+    }
+
+    .raw-modal.open { display: grid; }
+
+    .modal-card {
+      width: min(1120px, 100%);
+      height: min(820px, 94vh);
+      background: #f7f4fb;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+    }
+
+    .modal-head, .modal-foot {
+      padding: 0.9rem 1rem;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 0.8rem;
+      align-items: center;
+    }
+
+    .modal-foot {
+      border-bottom: 0;
+      border-top: 1px solid var(--line);
+      justify-content: flex-end;
+    }
+
+    #rawPrompt {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 0;
+      padding: 1rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86rem;
+      background: #fff;
+      white-space: pre;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.65);
+      border: 1px solid var(--line);
+      padding: 0.28rem 0.55rem;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 1.15rem;
+      transform: translateX(-50%);
+      background: #211a31;
+      color: white;
+      border-radius: 999px;
+      padding: 0.7rem 1rem;
+      box-shadow: var(--shadow);
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .16s ease, transform .16s ease;
+      max-width: min(720px, 92vw);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-6px);
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 1100px) {
+      body { overflow: auto; }
+      .app {
+        height: auto;
+        min-height: 100vh;
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
+      }
+      .left, .right, .main { height: auto; max-height: none; overflow: visible; }
+      .main { min-height: 78vh; }
+      .left, .right { border: 0; border-bottom: 1px solid var(--line); }
+      .app.panel-left-collapsed .left,
+      .app.panel-right-collapsed .right { display: none; }
+      .topbar { flex-wrap: wrap; }
+      .topbar-actions { width: 100%; justify-content: flex-start; }
+      .story-title { width: 100%; }
+      .bottombar { grid-template-columns: 1fr; }
+      .send { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="left" id="leftPanel">
+      <div class="brand"><span class="drop">✒</span><span>Story Engine</span></div>
+
+      <div class="card">
+        <h3>OpenRouter</h3>
+        <div class="stack">
+          <div>
+            <label for="apiKey">API key</label>
+            <input id="apiKey" class="full" type="password" autocomplete="off" placeholder="sk-or-..." />
+            <div class="toggle-line"><input id="rememberKey" type="checkbox" /> <span>Remember key in this browser</span></div>
+          </div>
+          <div>
+            <label for="modelSelect">Model</label>
+            <select id="modelSelect" class="full"></select>
+          </div>
+          <div>
+            <label for="customModel">Custom model ID</label>
+            <input id="customModel" class="full" placeholder="e.g. anthropic/claude-sonnet-4.5" />
+          </div>
+          <button id="loadModels" class="ghost">Refresh model list</button>
+          <p class="mini">Your key is used directly from this page to call OpenRouter. A browser app cannot hide a key from your own device; only enable remembering on a trusted machine.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Story Files</h3>
+        <div class="stack">
+          <button id="newStory" class="ghost">New Story</button>
+          <div class="grid2">
+            <select id="saveFormat" title="Save format">
+              <option value="json">JSON + origins</option>
+              <option value="markdown">Markdown</option>
+              <option value="html">HTML with highlights</option>
+            </select>
+            <button id="saveBtn" class="primary">Save</button>
+          </div>
+          <button id="importBtn" class="ghost">Import JSON</button>
+          <input id="importFile" type="file" class="hidden" accept="application/json,.json" />
+          <p class="mini">JSON preserves segments, origin metadata, memory, and settings. Markdown is plain story text.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Origin Tracking</h3>
+        <div class="legend">
+          <div class="legend-item"><span class="swatch user"></span>User text / edits</div>
+          <div class="legend-item"><span class="swatch ai"></span>LLM generation</div>
+          <div class="legend-item"><span class="swatch edit"></span>Reserved edited-origin color</div>
+        </div>
+        <div class="toggle-line"><input id="showHighlights" type="checkbox" checked /> <span>Show editor highlighting</span></div>
+        <div id="stats" class="stack" style="margin-top:0.7rem"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div class="row topbar-main">
+          <button id="toggleLeftPanel" class="ghost panel-toggle" type="button" aria-controls="leftPanel" aria-expanded="true" title="Collapse left panel">Hide left</button>
+          <input id="storyTitle" class="story-title" value="New Story" />
+        </div>
+        <div class="row wrap topbar-actions">
+          <span class="pill" id="turnPill">0 turns</span>
+          <span class="pill" id="wordPill">0 words</span>
+          <button id="focusModeBtn" class="ghost panel-toggle" type="button" aria-pressed="false" title="Collapse both side panels for distraction-free writing">Focus</button>
+          <button id="toggleRightPanel" class="ghost panel-toggle" type="button" aria-controls="rightPanel" aria-expanded="true" title="Collapse right panel">Hide right</button>
+        </div>
+      </div>
+
+      <div class="editor-shell">
+        <div id="editor" contenteditable="true" spellcheck="true" data-placeholder="Start your story here, or leave it blank and press Send..."></div>
+      </div>
+
+      <div class="bottombar">
+        <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Ready.</span></div>
+        <div class="row wrap">
+          <button id="undoBtn" class="ghost">Undo</button>
+          <button id="retryBtn" class="ghost">Retry</button>
+          <button id="previewPrompt" class="ghost">Raw prompt</button>
+          <button id="sendBtn" class="primary send">Send ➜</button>
+        </div>
+      </div>
+    </main>
+
+    <aside class="right" id="rightPanel">
+      <div class="tabs" role="tablist" aria-label="Right panel tabs">
+        <button id="tabStory" aria-selected="true">Story</button>
+        <button id="tabAdvanced" aria-selected="false">Advanced</button>
+      </div>
+
+      <section id="storyPanel">
+        <div class="card">
+          <h3>Generation</h3>
+          <div class="grid2">
+            <div>
+              <label for="sentenceLimit">Sentence limit</label>
+              <input id="sentenceLimit" type="number" min="0" max="60" value="3" />
+            </div>
+            <div>
+              <label for="temperature">Temperature</label>
+              <input id="temperature" type="number" min="0" max="2" step="0.05" value="0.85" />
+            </div>
+          </div>
+          <div class="grid2" style="margin-top:0.55rem">
+            <div>
+              <label for="maxTokens">Max tokens</label>
+              <input id="maxTokens" type="number" min="16" max="6000" value="420" />
+            </div>
+            <div>
+              <label for="contextChars">Context chars</label>
+              <input id="contextChars" type="number" min="500" max="200000" step="500" value="12000" />
+            </div>
+          </div>
+          <div class="toggle-line"><input id="alwaysEditPrompt" type="checkbox" /> <span>Open raw prompt before every Send</span></div>
+          <p class="mini">Sentence limit 0 disables trimming. The app asks the model to obey the limit and trims extra sentences as a backstop.</p>
+        </div>
+
+        <div class="card">
+          <h3>Memory</h3>
+          <textarea id="memory" rows="9" class="full" placeholder="Important characters, setting, plot promises, continuity notes..."></textarea>
+          <div class="row wrap" style="margin-top:0.55rem">
+            <button id="summarizeBtn" class="primary grow">Auto-populate memory</button>
+          </div>
+          <div class="toggle-line">
+            <input id="autoSummary" type="checkbox" />
+            <span>Run every</span>
+            <input id="summaryEvery" type="number" min="1" max="99" value="3" style="width:70px" />
+            <span>turns</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Author's Note</h3>
+          <textarea id="authorNote" rows="7" class="full" placeholder="Style, genre, POV, pacing, taboo topics, tone, rules for the continuation..."></textarea>
+        </div>
+
+        <div class="card">
+          <h3>Selected Chunk</h3>
+          <div id="chunkInfo" class="mini">Click highlighted text in the editor to see where that chunk came from.</div>
+        </div>
+      </section>
+
+      <section id="advancedPanel" class="hidden">
+        <div class="card">
+          <h3>System Instruction</h3>
+          <textarea id="systemInstruction" rows="12" class="full"></textarea>
+        </div>
+        <div class="card">
+          <h3>Prompt Template Preview</h3>
+          <p class="mini">The Raw prompt button shows and lets you edit the full OpenRouter request body before sending.</p>
+          <button id="copyPlain" class="ghost full">Copy plain story text</button>
+        </div>
+        <div class="card">
+          <h3>Local Persistence</h3>
+          <p class="mini">The current story is autosaved to localStorage after edits. Use JSON export for a portable backup.</p>
+          <button id="clearLocal" class="danger full">Clear local autosave</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="raw-modal" id="promptModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
+      <div class="modal-head">
+        <div>
+          <b id="promptTitle">Raw OpenRouter Request</b>
+          <div class="mini">Edit this JSON, then send. The <code>messages</code> array is the prompt.</div>
+        </div>
+        <button id="closePrompt" class="ghost">Close</button>
+      </div>
+      <textarea id="rawPrompt" spellcheck="false"></textarea>
+      <div class="modal-foot">
+        <button id="copyPrompt" class="ghost">Copy JSON</button>
+        <button id="sendRawPrompt" class="primary">Use This & Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "local-llm-story-engine-v1";
+      const KEY_STORAGE = "local-llm-story-engine-api-key";
+      const FALLBACK_MODELS = [
+        "openai/gpt-4o-mini",
+        "openai/gpt-4o",
+        "anthropic/claude-3.5-sonnet",
+        "google/gemini-flash-1.5",
+        "meta-llama/llama-3.1-70b-instruct",
+        "mistralai/mistral-large"
+      ];
+
+      const $ = (id) => document.getElementById(id);
+      const editor = $("editor");
+      const app = $("app");
+
+      let state = freshState();
+      let suppressInput = false;
+      let isBusy = false;
+      let toastTimer = null;
+
+      function freshState() {
+        return {
+          version: 1,
+          title: "New Story",
+          segments: [],
+          memory: "",
+          authorNote: "",
+          systemInstruction: defaultSystemInstruction(),
+          settings: {
+            model: FALLBACK_MODELS[0],
+            customModel: "",
+            sentenceLimit: 3,
+            temperature: 0.85,
+            maxTokens: 420,
+            contextChars: 12000,
+            alwaysEditPrompt: false,
+            autoSummary: false,
+            summaryEvery: 3,
+            showHighlights: true,
+            leftCollapsed: false,
+            rightCollapsed: false
+          },
+          turnCount: 0,
+          turnsSinceSummary: 0,
+          generations: {},
+          lastGeneration: null,
+          history: [],
+          future: []
+        };
+      }
+
+      function defaultSystemInstruction() {
+        return "You are a fiction continuation engine. Continue the story directly from the final line of the provided context. Preserve continuity, character voice, point of view, tense, pacing, and genre. Do not summarize the story. Do not explain what you are doing. Do not add headings unless the story already uses headings. Avoid repeating the last paragraph. End naturally, preferably with forward momentum.";
+      }
+
+      function uid(prefix = "id") {
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+      }
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function escapeHTML(text) {
+        return String(text).replace(/[&<>"]/g, (ch) => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[ch]));
+      }
+
+      function getStoryText() {
+        return state.segments.map(s => s.text).join("");
+      }
+
+      function getSelectedModel() {
+        const custom = $("customModel").value.trim();
+        return custom || $("modelSelect").value || FALLBACK_MODELS[0];
+      }
+
+      function getEditorText() {
+        return editor.innerText.replace(/\u00a0/g, " ").replace(/\r\n/g, "\n");
+      }
+
+      function normalizeSettingsFromUI() {
+        state.title = $("storyTitle").value || "Untitled Story";
+        state.memory = $("memory").value;
+        state.authorNote = $("authorNote").value;
+        state.systemInstruction = $("systemInstruction").value || defaultSystemInstruction();
+        state.settings.model = $("modelSelect").value || FALLBACK_MODELS[0];
+        state.settings.customModel = $("customModel").value.trim();
+        state.settings.sentenceLimit = boundedNumber($("sentenceLimit").value, 0, 60, 3);
+        state.settings.temperature = boundedNumber($("temperature").value, 0, 2, 0.85);
+        state.settings.maxTokens = boundedNumber($("maxTokens").value, 16, 6000, 420);
+        state.settings.contextChars = boundedNumber($("contextChars").value, 500, 200000, 12000);
+        state.settings.alwaysEditPrompt = $("alwaysEditPrompt").checked;
+        state.settings.autoSummary = $("autoSummary").checked;
+        state.settings.summaryEvery = boundedNumber($("summaryEvery").value, 1, 99, 3);
+        state.settings.showHighlights = $("showHighlights").checked;
+      }
+
+      function boundedNumber(value, min, max, fallback) {
+        const num = Number(value);
+        if (!Number.isFinite(num)) return fallback;
+        return Math.max(min, Math.min(max, num));
+      }
+
+      function syncUIFromState() {
+        $("storyTitle").value = state.title || "New Story";
+        $("memory").value = state.memory || "";
+        $("authorNote").value = state.authorNote || "";
+        $("systemInstruction").value = state.systemInstruction || defaultSystemInstruction();
+        $("customModel").value = state.settings.customModel || "";
+        setSelectValue($("modelSelect"), state.settings.model || FALLBACK_MODELS[0]);
+        $("sentenceLimit").value = state.settings.sentenceLimit ?? 3;
+        $("temperature").value = state.settings.temperature ?? 0.85;
+        $("maxTokens").value = state.settings.maxTokens ?? 420;
+        $("contextChars").value = state.settings.contextChars ?? 12000;
+        $("alwaysEditPrompt").checked = !!state.settings.alwaysEditPrompt;
+        $("autoSummary").checked = !!state.settings.autoSummary;
+        $("summaryEvery").value = state.settings.summaryEvery ?? 3;
+        $("showHighlights").checked = state.settings.showHighlights !== false;
+        app.classList.toggle("highlight-off", state.settings.showHighlights === false);
+        applyPanelLayout();
+        renderEditor();
+        updateStats();
+      }
+
+      function applyPanelLayout() {
+        const leftCollapsed = !!state.settings.leftCollapsed;
+        const rightCollapsed = !!state.settings.rightCollapsed;
+        app.classList.toggle("panel-left-collapsed", leftCollapsed);
+        app.classList.toggle("panel-right-collapsed", rightCollapsed);
+
+        const leftBtn = $("toggleLeftPanel");
+        const rightBtn = $("toggleRightPanel");
+        const focusBtn = $("focusModeBtn");
+        if (leftBtn) {
+          leftBtn.setAttribute("aria-expanded", String(!leftCollapsed));
+          leftBtn.textContent = leftCollapsed ? "Show left" : "Hide left";
+          leftBtn.title = leftCollapsed ? "Show left panel" : "Collapse left panel";
+        }
+        if (rightBtn) {
+          rightBtn.setAttribute("aria-expanded", String(!rightCollapsed));
+          rightBtn.textContent = rightCollapsed ? "Show right" : "Hide right";
+          rightBtn.title = rightCollapsed ? "Show right panel" : "Collapse right panel";
+        }
+        if (focusBtn) {
+          const focused = leftCollapsed && rightCollapsed;
+          focusBtn.setAttribute("aria-pressed", String(focused));
+          focusBtn.textContent = focused ? "Exit focus" : "Focus";
+          focusBtn.title = focused ? "Restore both side panels" : "Collapse both side panels for distraction-free writing";
+        }
+      }
+
+      function setPanelCollapsed(side, collapsed) {
+        normalizeSettingsFromUI();
+        if (side === "left") state.settings.leftCollapsed = collapsed;
+        if (side === "right") state.settings.rightCollapsed = collapsed;
+        applyPanelLayout();
+        saveLocalDebounced();
+        editor.focus();
+      }
+
+      function toggleFocusMode() {
+        normalizeSettingsFromUI();
+        const isFocused = !!state.settings.leftCollapsed && !!state.settings.rightCollapsed;
+        state.settings.leftCollapsed = !isFocused;
+        state.settings.rightCollapsed = !isFocused;
+        applyPanelLayout();
+        saveLocalDebounced();
+        editor.focus();
+        toast(isFocused ? "Side panels restored." : "Focus mode on. Side panels hidden.");
+      }
+
+      function setSelectValue(select, value) {
+        if (!value) return;
+        const has = Array.from(select.options).some(o => o.value === value);
+        if (!has) {
+          const opt = new Option(value, value);
+          select.add(opt, 0);
+        }
+        select.value = value;
+      }
+
+      function populateFallbackModels() {
+        $("modelSelect").innerHTML = "";
+        for (const model of FALLBACK_MODELS) $("modelSelect").append(new Option(model, model));
+      }
+
+      async function loadModels() {
+        setStatus("Loading OpenRouter model list...", "working");
+        try {
+          const res = await fetch("https://openrouter.ai/api/v1/models");
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          const models = (json.data || [])
+            .filter(m => m && m.id)
+            .sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)));
+          if (!models.length) throw new Error("No models returned.");
+          const select = $("modelSelect");
+          const previous = state.settings.model || select.value;
+          select.innerHTML = "";
+          for (const m of models) {
+            const labelBits = [m.name || m.id, m.context_length ? `${Number(m.context_length).toLocaleString()} ctx` : ""].filter(Boolean);
+            select.append(new Option(labelBits.join(" — "), m.id));
+          }
+          setSelectValue(select, previous);
+          setStatus(`Loaded ${models.length.toLocaleString()} models.`, "ok");
+          saveLocal();
+        } catch (err) {
+          populateFallbackModels();
+          setStatus(`Could not load model list; using fallback models. ${err.message}`, "warn");
+        }
+      }
+
+      function renderEditor(caretOffset = null) {
+        const active = document.activeElement === editor;
+        const offset = caretOffset ?? (active ? getCaretOffset(editor) : null);
+        suppressInput = true;
+        editor.innerHTML = state.segments.map(seg => {
+          const cls = seg.origin === "ai" ? "seg-ai" : seg.origin === "edit" ? "seg-edit" : "seg-user";
+          const title = `${seg.origin.toUpperCase()}${seg.model ? " · " + seg.model : ""}`;
+          return `<span class="${cls}" data-segid="${escapeHTML(seg.id)}" data-origin="${escapeHTML(seg.origin)}" title="${escapeHTML(title)}">${escapeHTML(seg.text)}</span>`;
+        }).join("");
+        suppressInput = false;
+        if (active && offset !== null) setCaretOffset(editor, Math.min(offset, getStoryText().length));
+      }
+
+      function getCaretOffset(root) {
+        const selection = window.getSelection();
+        if (!selection || !selection.rangeCount) return 0;
+        const range = selection.getRangeAt(0).cloneRange();
+        range.selectNodeContents(root);
+        range.setEnd(selection.anchorNode, selection.anchorOffset);
+        return range.toString().length;
+      }
+
+      function setCaretOffset(root, offset) {
+        root.focus();
+        const range = document.createRange();
+        const selection = window.getSelection();
+        let current = 0;
+        let placed = false;
+
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          const next = current + node.nodeValue.length;
+          if (offset <= next) {
+            range.setStart(node, Math.max(0, offset - current));
+            range.collapse(true);
+            placed = true;
+            break;
+          }
+          current = next;
+        }
+        if (!placed) {
+          range.selectNodeContents(root);
+          range.collapse(false);
+        }
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+
+      function captureSnapshot() {
+        return {
+          title: state.title,
+          segments: clone(state.segments),
+          memory: state.memory,
+          authorNote: state.authorNote,
+          systemInstruction: state.systemInstruction,
+          settings: clone(state.settings),
+          turnCount: state.turnCount,
+          turnsSinceSummary: state.turnsSinceSummary,
+          generations: clone(state.generations),
+          lastGeneration: clone(state.lastGeneration)
+        };
+      }
+
+      function restoreSnapshot(snapshot) {
+        Object.assign(state, clone(snapshot));
+        state.history = state.history || [];
+        state.future = state.future || [];
+        syncUIFromState();
+        saveLocal();
+      }
+
+      function pushHistory(snapshot = captureSnapshot()) {
+        state.history.push(clone(snapshot));
+        if (state.history.length > 120) state.history.shift();
+        state.future = [];
+      }
+
+      function undo() {
+        if (!state.history.length) return toast("Nothing to undo.");
+        const current = captureSnapshot();
+        state.future.push(current);
+        const previous = state.history.pop();
+        restoreSnapshot(previous);
+        setStatus("Undo complete.", "ok");
+      }
+
+      function onEditorInput() {
+        if (suppressInput) return;
+        normalizeSettingsFromUI();
+        const oldText = getStoryText();
+        let newText = getEditorText();
+        if (newText === oldText) return;
+        const snapshotBefore = captureSnapshot();
+        const caret = getCaretOffset(editor);
+        applyTextDiff(oldText, newText);
+        pushHistory(snapshotBefore);
+        renderEditor(caret);
+        updateStats();
+        saveLocalDebounced();
+      }
+
+      function applyTextDiff(oldText, newText) {
+        let start = 0;
+        while (start < oldText.length && start < newText.length && oldText[start] === newText[start]) start++;
+
+        let oldEnd = oldText.length - 1;
+        let newEnd = newText.length - 1;
+        while (oldEnd >= start && newEnd >= start && oldText[oldEnd] === newText[newEnd]) {
+          oldEnd--; newEnd--;
+        }
+
+        const inserted = newText.slice(start, newEnd + 1);
+        const before = sliceSegments(0, start);
+        const after = sliceSegments(oldEnd + 1, oldText.length);
+        const insertedSegments = inserted ? [{ id: uid("seg"), origin: "user", text: inserted, createdAt: new Date().toISOString() }] : [];
+        state.segments = mergeSegments([...before, ...insertedSegments, ...after]);
+      }
+
+      function sliceSegments(from, to) {
+        const out = [];
+        let pos = 0;
+        for (const seg of state.segments) {
+          const start = pos;
+          const end = pos + seg.text.length;
+          pos = end;
+          if (end <= from) continue;
+          if (start >= to) break;
+          const takeStart = Math.max(from, start) - start;
+          const takeEnd = Math.min(to, end) - start;
+          if (takeEnd > takeStart) out.push({ ...clone(seg), id: seg.id, text: seg.text.slice(takeStart, takeEnd) });
+        }
+        return out;
+      }
+
+      function mergeSegments(segments) {
+        const out = [];
+        for (const seg of segments) {
+          if (!seg.text) continue;
+          const last = out[out.length - 1];
+          const sameSource = last && last.origin === seg.origin && last.model === seg.model && last.genId === seg.genId;
+          if (sameSource) last.text += seg.text;
+          else out.push({ ...seg, id: seg.id || uid("seg") });
+        }
+        return out;
+      }
+
+      function appendAiText(text, requestBody, rawResponse) {
+        const genId = uid("gen");
+        const model = requestBody.model || getSelectedModel();
+        const createdAt = new Date().toISOString();
+        const seg = { id: uid("seg"), origin: "ai", text, model, genId, createdAt };
+        state.segments = mergeSegments([...state.segments, seg]);
+        state.generations[genId] = {
+          id: genId,
+          model,
+          createdAt,
+          requestBody: clone(requestBody),
+          rawResponse,
+          text
+        };
+        return genId;
+      }
+
+      function buildRequestBody() {
+        normalizeSettingsFromUI();
+        const fullStory = getStoryText();
+        const contextChars = state.settings.contextChars;
+        const context = fullStory.length > contextChars ? fullStory.slice(-contextChars) : fullStory;
+        const sentenceLimit = state.settings.sentenceLimit;
+        const sentenceInstruction = sentenceLimit > 0
+          ? `Write no more than ${sentenceLimit} sentence${sentenceLimit === 1 ? "" : "s"}.`
+          : "Continue at a natural length.";
+
+        const userContent = [
+          "You are continuing this story from the final line of STORY CONTEXT.",
+          sentenceInstruction,
+          "Return only the continuation text that should be inserted into the story editor.",
+          "",
+          "MEMORY:",
+          state.memory.trim() || "(No memory yet.)",
+          "",
+          "AUTHOR'S NOTE:",
+          state.authorNote.trim() || "(No author's note.)",
+          "",
+          "STORY CONTEXT:",
+          context || "(The story is currently blank. Begin the story in a vivid, engaging way.)"
+        ].join("\n");
+
+        return {
+          model: getSelectedModel(),
+          messages: [
+            { role: "system", content: state.systemInstruction || defaultSystemInstruction() },
+            { role: "user", content: userContent }
+          ],
+          temperature: state.settings.temperature,
+          max_tokens: state.settings.maxTokens,
+          stream: false
+        };
+      }
+
+      function buildHeaders() {
+        const key = $("apiKey").value.trim();
+        if (!key) throw new Error("Enter your OpenRouter API key first.");
+        return {
+          "Authorization": `Bearer ${key}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": location.href.startsWith("http") ? location.origin : "http://localhost",
+          "X-OpenRouter-Title": "Local LLM Story Engine"
+        };
+      }
+
+      async function callOpenRouter(body) {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: buildHeaders(),
+          body: JSON.stringify(body)
+        });
+        const text = await res.text();
+        let json;
+        try { json = JSON.parse(text); } catch { json = { raw: text }; }
+        if (!res.ok) {
+          const msg = json?.error?.message || json?.message || text || `HTTP ${res.status}`;
+          throw new Error(msg);
+        }
+        return json;
+      }
+
+      function extractCompletion(json) {
+        const choice = json?.choices?.[0];
+        const content = choice?.message?.content ?? choice?.text ?? choice?.delta?.content;
+        if (Array.isArray(content)) {
+          return content.map(part => typeof part === "string" ? part : (part.text || "")).join("");
+        }
+        if (typeof content === "string") return content;
+        throw new Error("No completion text found in the response.");
+      }
+
+      async function generate(customBody = null) {
+        if (isBusy) return;
+        normalizeSettingsFromUI();
+        const requestBody = customBody || buildRequestBody();
+        const snapshotBefore = captureSnapshot();
+        setBusy(true, "Generating continuation...");
+        try {
+          const json = await callOpenRouter(requestBody);
+          let completion = extractCompletion(json).replace(/^\s+/, "");
+          completion = enforceSentenceLimit(completion, state.settings.sentenceLimit);
+          if (!completion) throw new Error("The model returned an empty completion.");
+          pushHistory(snapshotBefore);
+          const genId = appendAiText(completion, requestBody, json);
+          state.turnCount += 1;
+          state.turnsSinceSummary += 1;
+          state.lastGeneration = { genId, snapshotBefore, requestBody: clone(requestBody), createdAt: new Date().toISOString() };
+          renderEditor(getStoryText().length);
+          updateStats();
+          saveLocal();
+          setStatus(`Generated ${completion.length.toLocaleString()} characters.`, "ok");
+          if (state.settings.autoSummary && state.turnsSinceSummary >= state.settings.summaryEvery) {
+            await summarizeMemory({ silent: true });
+          }
+        } catch (err) {
+          setStatus(`Generation failed: ${err.message}`, "error");
+          toast(err.message);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      function enforceSentenceLimit(text, limit) {
+        const n = Number(limit);
+        if (!Number.isFinite(n) || n < 1) return text;
+        const matches = text.match(/[^.!?…]+[.!?…]+(?:["'”’\)\]]+)?|[^.!?…]+$/g);
+        if (!matches || matches.length <= n) return text;
+        return matches.slice(0, n).join("").trimEnd();
+      }
+
+      async function retryLastGeneration() {
+        if (!state.lastGeneration?.snapshotBefore) return toast("No generation to retry yet.");
+        const current = captureSnapshot();
+        state.history.push(current);
+        const snapshotBefore = clone(state.lastGeneration.snapshotBefore);
+        Object.assign(state, snapshotBefore);
+        state.history = state.history || [];
+        state.future = [];
+        syncUIFromState();
+        setStatus("Removed the most recent generation. Retrying...", "working");
+        await generate();
+      }
+
+      async function summarizeMemory({ silent = false } = {}) {
+        if (isBusy && !silent) return;
+        normalizeSettingsFromUI();
+        const story = getStoryText().trim();
+        if (!story) return toast("Write or generate some story text before summarizing memory.");
+        const snapshotBefore = captureSnapshot();
+        const maxStoryChars = Math.min(Math.max(state.settings.contextChars * 2, 8000), 50000);
+        const storySlice = story.length > maxStoryChars ? story.slice(-maxStoryChars) : story;
+        const body = {
+          model: getSelectedModel(),
+          messages: [
+            {
+              role: "system",
+              content: "You maintain compact continuity memory for an AI fiction writing session. Summarize only facts supported by the story. Prefer concise bullets under headings: Characters, Setting, Plot So Far, Open Threads, Style/Tone. Preserve names, motivations, relationships, unresolved promises, and constraints. Do not write the next scene."
+            },
+            {
+              role: "user",
+              content: `Existing memory, if any:\n${state.memory || "(empty)"}\n\nStory text to summarize:\n${storySlice}\n\nCreate an updated memory entry. Keep it compact but specific.`
+            }
+          ],
+          temperature: 0.2,
+          max_tokens: 900,
+          stream: false
+        };
+        if (!silent) setBusy(true, "Summarizing memory...");
+        else setStatus("Auto-updating memory...", "working");
+        try {
+          const json = await callOpenRouter(body);
+          const summary = extractCompletion(json).trim();
+          if (!summary) throw new Error("The model returned an empty summary.");
+          pushHistory(snapshotBefore);
+          state.memory = summary;
+          state.turnsSinceSummary = 0;
+          $("memory").value = summary;
+          updateStats();
+          saveLocal();
+          setStatus("Memory updated.", "ok");
+        } catch (err) {
+          setStatus(`Memory update failed: ${err.message}`, "error");
+          toast(err.message);
+        } finally {
+          if (!silent) setBusy(false);
+        }
+      }
+
+      function setBusy(busy, message = "") {
+        isBusy = busy;
+        for (const id of ["sendBtn", "sendRawPrompt", "summarizeBtn", "retryBtn", "loadModels"]) $(id).disabled = busy;
+        if (message) setStatus(message, busy ? "working" : "ok");
+      }
+
+      function setStatus(message, kind = "ok") {
+        $("statusText").textContent = message;
+        const dot = $("statusDot");
+        dot.style.background = kind === "error" ? "var(--bad)" : kind === "warn" ? "#b87910" : kind === "working" ? "var(--accent)" : "var(--good)";
+      }
+
+      function toast(message) {
+        const el = $("toast");
+        el.textContent = message;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 3600);
+      }
+
+      function updateStats() {
+        const text = getStoryText();
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        $("wordPill").textContent = `${words.toLocaleString()} words`;
+        $("turnPill").textContent = `${state.turnCount.toLocaleString()} turns`;
+        const byOrigin = state.segments.reduce((acc, seg) => {
+          acc[seg.origin] = (acc[seg.origin] || 0) + seg.text.length;
+          return acc;
+        }, {});
+        $("stats").innerHTML = [
+          ["Characters", text.length.toLocaleString()],
+          ["Segments", state.segments.length.toLocaleString()],
+          ["User/edit chars", (byOrigin.user || 0).toLocaleString()],
+          ["AI chars", (byOrigin.ai || 0).toLocaleString()]
+        ].map(([k, v]) => `<div class="metric"><span>${k}</span><b>${v}</b></div>`).join("");
+      }
+
+      function openPromptModal() {
+        normalizeSettingsFromUI();
+        $("rawPrompt").value = JSON.stringify(buildRequestBody(), null, 2);
+        $("promptModal").classList.add("open");
+        $("promptModal").setAttribute("aria-hidden", "false");
+        setTimeout(() => $("rawPrompt").focus(), 0);
+      }
+
+      function closePromptModal() {
+        $("promptModal").classList.remove("open");
+        $("promptModal").setAttribute("aria-hidden", "true");
+      }
+
+      function saveStory() {
+        normalizeSettingsFromUI();
+        const fmt = $("saveFormat").value;
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const safeTitle = (state.title || "story").replace(/[^a-z0-9_-]+/gi, "_").slice(0, 50);
+        if (fmt === "json") {
+          const payload = {
+            ...clone(state),
+            history: [],
+            future: [],
+            exportedAt: new Date().toISOString()
+          };
+          download(`${safeTitle}_${stamp}.storyengine.json`, "application/json", JSON.stringify(payload, null, 2));
+        } else if (fmt === "markdown") {
+          const md = `# ${state.title || "Untitled Story"}\n\n${getStoryText()}\n\n---\n\n## Memory\n\n${state.memory || ""}\n`;
+          download(`${safeTitle}_${stamp}.md`, "text/markdown", md);
+        } else {
+          const html = exportStoryHTML();
+          download(`${safeTitle}_${stamp}.html`, "text/html", html);
+        }
+      }
+
+      function exportStoryHTML() {
+        const body = state.segments.map(seg => {
+          const cls = seg.origin === "ai" ? "ai" : "user";
+          return `<span class="${cls}" title="${escapeHTML(seg.origin)}${seg.model ? " · " + escapeHTML(seg.model) : ""}">${escapeHTML(seg.text)}</span>`;
+        }).join("");
+        return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHTML(state.title || "Story")}</title><style>body{font-family:Georgia,serif;line-height:1.7;max-width:820px;margin:3rem auto;padding:0 1rem;color:#272031}.ai{background:rgba(139,92,246,.18)}.user{background:rgba(196,138,36,.15)}pre{white-space:pre-wrap;font:inherit}</style></head><body><h1>${escapeHTML(state.title || "Story")}</h1><pre>${body}</pre></body></html>`;
+      }
+
+      function download(filename, type, text) {
+        const blob = new Blob([text], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus(`Saved ${filename}.`, "ok");
+      }
+
+      function importStory(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const imported = JSON.parse(reader.result);
+            if (!Array.isArray(imported.segments)) throw new Error("This JSON does not contain a segments array.");
+            state = { ...freshState(), ...imported, history: [], future: [] };
+            state.settings = { ...freshState().settings, ...(imported.settings || {}) };
+            syncUIFromState();
+            saveLocal();
+            setStatus(`Imported ${file.name}.`, "ok");
+          } catch (err) {
+            toast(`Import failed: ${err.message}`);
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      function copyToClipboard(text, okMessage) {
+        navigator.clipboard.writeText(text).then(() => toast(okMessage)).catch(() => {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          toast(okMessage);
+        });
+      }
+
+      function inspectChunk(target) {
+        const span = target.closest?.("[data-segid]");
+        if (!span) return;
+        const id = span.dataset.segid;
+        const seg = state.segments.find(s => s.id === id);
+        if (!seg) return;
+        const gen = seg.genId ? state.generations[seg.genId] : null;
+        $("chunkInfo").innerHTML = `
+          <div class="metric"><span>Origin</span><b>${escapeHTML(seg.origin)}</b></div>
+          <div class="metric"><span>Characters</span><b>${seg.text.length.toLocaleString()}</b></div>
+          <div class="metric"><span>Model</span><b>${escapeHTML(seg.model || "—")}</b></div>
+          <div class="metric"><span>Created</span><b>${escapeHTML(seg.createdAt ? new Date(seg.createdAt).toLocaleString() : "—")}</b></div>
+          <div class="metric"><span>Generation ID</span><b>${escapeHTML(seg.genId || "—")}</b></div>
+          ${gen ? `<p style="margin-top:.6rem"><b>Prompt used:</b></p><textarea rows="6" class="full" readonly>${escapeHTML(JSON.stringify(gen.requestBody, null, 2))}</textarea>` : ""}
+        `;
+      }
+
+      let saveTimer = null;
+      function saveLocalDebounced() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveLocal, 450);
+      }
+
+      function saveLocal() {
+        normalizeSettingsFromUI();
+        const payload = { ...clone(state), history: [], future: [] };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        if ($("rememberKey").checked) localStorage.setItem(KEY_STORAGE, $("apiKey").value.trim());
+        else localStorage.removeItem(KEY_STORAGE);
+      }
+
+      function loadLocal() {
+        populateFallbackModels();
+        const storedKey = localStorage.getItem(KEY_STORAGE);
+        if (storedKey) {
+          $("apiKey").value = storedKey;
+          $("rememberKey").checked = true;
+        }
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return syncUIFromState();
+        try {
+          const saved = JSON.parse(raw);
+          state = { ...freshState(), ...saved, history: [], future: [] };
+          state.settings = { ...freshState().settings, ...(saved.settings || {}) };
+        } catch {
+          state = freshState();
+        }
+        syncUIFromState();
+      }
+
+      function newStory() {
+        if (getStoryText().trim() && !confirm("Start a new story? Export first if you want a backup.")) return;
+        state = freshState();
+        syncUIFromState();
+        saveLocal();
+        setStatus("New story ready.", "ok");
+      }
+
+      function clearLocal() {
+        if (!confirm("Clear the local autosave for this app? This will not delete exported files.")) return;
+        localStorage.removeItem(STORAGE_KEY);
+        setStatus("Local autosave cleared.", "ok");
+      }
+
+      function setupEvents() {
+        editor.addEventListener("input", onEditorInput);
+        editor.addEventListener("click", e => inspectChunk(e.target));
+        $("storyTitle").addEventListener("input", () => { normalizeSettingsFromUI(); saveLocalDebounced(); });
+        for (const id of ["memory", "authorNote", "systemInstruction", "modelSelect", "customModel", "sentenceLimit", "temperature", "maxTokens", "contextChars", "alwaysEditPrompt", "autoSummary", "summaryEvery", "showHighlights", "rememberKey", "apiKey"]) {
+          $(id).addEventListener("input", () => {
+            normalizeSettingsFromUI();
+            app.classList.toggle("highlight-off", !$("showHighlights").checked);
+            saveLocalDebounced();
+          });
+          $(id).addEventListener("change", () => {
+            normalizeSettingsFromUI();
+            app.classList.toggle("highlight-off", !$("showHighlights").checked);
+            saveLocalDebounced();
+          });
+        }
+        $("toggleLeftPanel").addEventListener("click", () => setPanelCollapsed("left", !state.settings.leftCollapsed));
+        $("toggleRightPanel").addEventListener("click", () => setPanelCollapsed("right", !state.settings.rightCollapsed));
+        $("focusModeBtn").addEventListener("click", toggleFocusMode);
+        $("sendBtn").addEventListener("click", () => state.settings.alwaysEditPrompt ? openPromptModal() : generate());
+        $("undoBtn").addEventListener("click", undo);
+        $("retryBtn").addEventListener("click", retryLastGeneration);
+        $("previewPrompt").addEventListener("click", openPromptModal);
+        $("summarizeBtn").addEventListener("click", () => summarizeMemory());
+        $("loadModels").addEventListener("click", loadModels);
+        $("saveBtn").addEventListener("click", saveStory);
+        $("importBtn").addEventListener("click", () => $("importFile").click());
+        $("importFile").addEventListener("change", e => e.target.files?.[0] && importStory(e.target.files[0]));
+        $("newStory").addEventListener("click", newStory);
+        $("clearLocal").addEventListener("click", clearLocal);
+        $("copyPlain").addEventListener("click", () => copyToClipboard(getStoryText(), "Plain story copied."));
+        $("closePrompt").addEventListener("click", closePromptModal);
+        $("copyPrompt").addEventListener("click", () => copyToClipboard($("rawPrompt").value, "Prompt JSON copied."));
+        $("sendRawPrompt").addEventListener("click", () => {
+          try {
+            const body = JSON.parse($("rawPrompt").value);
+            if (!body.messages && !body.prompt) throw new Error("Request body must contain messages or prompt.");
+            closePromptModal();
+            generate(body);
+          } catch (err) {
+            toast(`Invalid JSON/request: ${err.message}`);
+          }
+        });
+        $("promptModal").addEventListener("click", e => { if (e.target.id === "promptModal") closePromptModal(); });
+        window.addEventListener("keydown", e => {
+          const mod = e.ctrlKey || e.metaKey;
+          if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveStory(); }
+          if (mod && e.key.toLowerCase() === "z" && document.activeElement !== $("rawPrompt")) { e.preventDefault(); undo(); }
+          if (mod && e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); setPanelCollapsed("left", !state.settings.leftCollapsed); }
+          if (mod && e.shiftKey && e.key.toLowerCase() === "r") { e.preventDefault(); setPanelCollapsed("right", !state.settings.rightCollapsed); }
+          if (mod && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); toggleFocusMode(); }
+          if (e.key === "Escape") closePromptModal();
+        });
+        $("tabStory").addEventListener("click", () => switchTab("story"));
+        $("tabAdvanced").addEventListener("click", () => switchTab("advanced"));
+      }
+
+      function switchTab(tab) {
+        const story = tab === "story";
+        $("tabStory").setAttribute("aria-selected", String(story));
+        $("tabAdvanced").setAttribute("aria-selected", String(!story));
+        $("storyPanel").classList.toggle("hidden", !story);
+        $("advancedPanel").classList.toggle("hidden", story);
+      }
+
+      loadLocal();
+      setupEvents();
+      updateStats();
+      setStatus("Ready. Enter an API key, choose a model, then write or press Send.", "ok");
+    })();
+  </script>
+</body>
+</html>
